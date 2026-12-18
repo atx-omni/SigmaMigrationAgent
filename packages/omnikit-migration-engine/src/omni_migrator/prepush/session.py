@@ -190,6 +190,11 @@ class Session:
         state = {"route": None, "review": None, "package": None, "revoked": False}
         for row in self.events():
             op, payload = row["operation"], row["payload"]
+            if op in {"source", "target", "route", "revoke", "review"}:
+                state.pop("chat_review", None)
+                state.pop("chat_intent", None)
+                state.pop("chat_base_sha256", None)
+                state.pop("chat_package", None)
             if op == "initialize":
                 state.update(payload)
             elif op in {"source", "target"}:
@@ -197,6 +202,13 @@ class Session:
                 state.update(review=None, package=None)
             elif op == "route":
                 state.update(route=payload["route"], review=None, package=None, revoked=False)
+            elif op == "chat_package":
+                state["chat_package"] = payload
+            elif op == "chat_intent":
+                state.update(chat_intent=payload, chat_base_sha256=row["previous"])
+            elif op == "chat_review":
+                # Never synthesize a local OS review from a host event.
+                state.update(chat_review=payload, review=None, package=None)
             elif op == "review":
                 state.update(review=payload, package=None)
             elif op == "revoke":
@@ -243,6 +255,8 @@ class Session:
             raise ValueError("Invalid review action")
         with self.lock():
             state = self.state()
+            if state.get("chat_intent"):
+                raise ValueError("Resume this proposal with the review host")
             proposal_hash = digest(self.proposal())
             if proposal_hash != expected_proposal_hash:
                 raise ValueError("Proposal changed while it was being reviewed")
@@ -266,35 +280,46 @@ class Session:
             if (not review or review["decision"] != "accept" or review["proposal_sha256"] != digest(proposal)
                     or any(review[key] != state[key] for key in ("route", "source_sha256", "target_sha256"))):
                 raise ValueError("Accept the current proposal through review before building")
-            sequence = len(self.events()) + 1
-            destination = self.root / f"package-{sequence:06d}-{uuid.uuid4().hex[:12]}"
-            destination.mkdir(mode=0o700)
-            files = {"source.json": encoded(self.load(state["source_sha256"])),
-                     "target.json": encoded(self.load(state["target_sha256"]))}
-            for name, content in proposal["files"].items():
-                path = PurePosixPath(name)
-                if (path.is_absolute() or ".." in path.parts or "\\" in name or name in files
-                        or name == "manifest.json" or str(path) != name):
-                    raise ValueError("Unsafe output path")
-                files[name] = content.encode()
-            for name, content in files.items():
-                assert_safe_bytes(content, filename=name)
-                path = destination / name
-                private_write(path, content)
-            manifest = {"schema_version": "sigma-prepush-package.v1", "route": state["route"],
-                        "classification": "confidential_customer_migration_evidence",
-                        "source_sha256": state["source_sha256"], "target_sha256": state["target_sha256"],
-                        "synthetic": state["synthetic"], "review": review,
-                        "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
-                        "build": {key: value for key, value in proposal.items() if key != "files"},
-                        "target_write_authority": False, "migration_accepted": False,
-                        "live_validation": "not_performed"}
-            assert_safe_bytes(encoded(manifest), filename="manifest.json")
-            private_write(destination / "manifest.json", manifest)
+            manifest, files = self._package_contents(state, proposal, review, "sigma-prepush-package.v1")
+            destination = self._persist_package(manifest, files)
             from omni_migrator.prepush.validate import validate
             result = validate(destination)
             self.append("build", {"path": destination.name, "manifest_sha256": digest(manifest), "validation": result})
             return {"package": str(destination), **result}
+
+    def _package_contents(self, state, proposal, review, schema):
+        """Build one exact inventory for both review types, including the imported bytes."""
+        files = {"source.json": encoded(self.load(state["source_sha256"])),
+                 "target.json": encoded(self.load(state["target_sha256"]))}
+        for name, content in proposal["files"].items():
+            path = PurePosixPath(name)
+            if (path.is_absolute() or ".." in path.parts or "\\" in name or name in files
+                    or name == "manifest.json" or str(path) != name):
+                raise ValueError("Unsafe output path")
+            files[name] = content.encode()
+        for name, content in files.items():
+            assert_safe_bytes(content, filename=name)
+        manifest = {"schema_version": schema, "route": state["route"],
+                    "classification": "confidential_customer_migration_evidence",
+                    "source_sha256": state["source_sha256"], "target_sha256": state["target_sha256"],
+                    "synthetic": state["synthetic"], "review": review,
+                    "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
+                    "build": {key: value for key, value in proposal.items() if key != "files"},
+                    "target_write_authority": False, "migration_accepted": False,
+                    "live_validation": "not_performed"}
+        return manifest, files
+
+    def _persist_package(self, manifest, files):
+        """Caller holds the session lock. Only validated output is added to the journal."""
+        sequence = len(self.events()) + 1
+        destination = self.root / f"package-{sequence:06d}-{uuid.uuid4().hex[:12]}"
+        destination.mkdir(mode=0o700)
+        for name, content in files.items():
+            path = destination / name
+            private_write(path, content)
+        assert_safe_bytes(encoded(manifest), filename="manifest.json")
+        private_write(destination / "manifest.json", manifest)
+        return destination
 
     def validate_package(self):
         state = self.state()
@@ -392,8 +417,13 @@ class Session:
 
     def status(self):
         state = self.state()
-        return {"route": state["route"], "synthetic": state["synthetic"],
-                "review": state["review"]["decision"] if state["review"] else "required",
+        review = {"review": state["review"]["decision"] if state["review"] else "required"}
+        if state.get("chat_intent"):
+            review = {"review": "host_review_recorded" if state.get("chat_review") else "reconcile_host_review",
+                      "chat_review": state.get("chat_review", {}).get("decision", "pending")}
+        if state.get("chat_package"):
+            review["chat_package"] = "reverify_with_host"
+        return {"route": state["route"], "synthetic": state["synthetic"], **review,
                 "revoked": state["revoked"], "package": state["package"],
                 "target_write_authority": False, "migration_accepted": False,
                 "live_validation": "not_performed"}

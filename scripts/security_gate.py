@@ -27,7 +27,7 @@ MAX_REPOSITORY = 150 * 1024 * 1024
 EXCEPTIONS = ".github/security-exceptions.json"
 OPERATIONAL_SCHEMAS = (
     "sigma-migration-profile", "sigma-prepush-context", "sigma-migration-scope",
-    "sigma-prepush-manifest", "sigma-capability-spike-bundle", "sigma-data-model-snapshot",
+    "sigma-prepush-manifest", "sigma-prepush-package.", "sigma-capability-spike-bundle", "sigma-data-model-snapshot",
     "sigma-workbook-graph", "omni-topic-inventory", "sigma-egress-proposal",
 )
 
@@ -82,6 +82,11 @@ def _confidential_value(value) -> bool:
                     and isinstance(item["model_id"], str)
                     or {"tenant_ref", "run_id"} <= keys and isinstance(item["tenant_ref"], str)
                     or {"previous_hash", "event_hash"} <= keys
+                    or item.get("protocol") == "sigma-chat-review.v1"
+                    or item.get("method") == "elicitation/create"
+                    or {"assignment_ref", "session_ref", "run_sha256"} <= keys
+                    or {"request_hash", "response_hash", "signed_at", "binding"} <= keys
+                    or item.get("operation") in ("chat_review", "chat_intent", "chat_package")
                     or "_prepush_capture" in keys or "_migration_scope" in keys
                     or any(str(item.get("schema_version", item.get("schema", ""))).startswith(prefix)
                            for prefix in OPERATIONAL_SCHEMAS)):

@@ -138,6 +138,12 @@ copy the fictional context onto real objects.
 
 ## Choice, human review, and local artifacts
 
+The terminal sequence below applies only to the standalone converter. For
+accelerator work, retain the host-selected run, use its authenticated review
+control and request private preparation through the coordinator. If the host
+cannot reverify the event or authorize preparation, keep this step pending in
+chat. Do not transfer a chat receipt into the terminal workflow.
+
 An init with a profile already records its explicit route. Do not ask again.
 For a pilot subset, run this before configure/init and use `pilot-source.json`:
 

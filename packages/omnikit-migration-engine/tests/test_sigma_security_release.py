@@ -172,3 +172,22 @@ def test_archive_directory_is_bounded_before_zipfile_parsing(monkeypatch, mutati
     monkeypatch.setattr(release.zipfile, "ZipFile", lambda *_: pytest.fail("must preflight first"))
     with pytest.raises(ValueError, match="directory"):
         release.scan_archive(bytes(value))
+
+
+@pytest.mark.parametrize("value", [
+    {"schema_version": "sigma-prepush-package.v2"},
+    {"record": {"operation": "chat_review"}},
+    {"operation": "chat_intent"},
+    {"operation": "chat_package"},
+    {"method": "elicitation/create", "params": {"message": "private proposal"}},
+    {"assignment_ref": "synthetic", "session_ref": "demo", "run_sha256": "example"},
+    {"request_hash": "", "response_hash": "", "signed_at": 1, "binding": ""},
+    {"challenge": {"protocol": "sigma-chat-review.v1"}},
+])
+def test_chat_artifacts_cannot_be_staged_under_another_name(tmp_path, value):
+    local_git(tmp_path, "init", "-q")
+    (tmp_path / "renamed.txt").write_text(json.dumps(value))
+    local_git(tmp_path, "add", "--", "renamed.txt")
+    result = gate.inspect(tmp_path, staged=True)
+    assert result["status"] == "blocked"
+    assert result["findings"][0]["code"] == "confidential_artifact"

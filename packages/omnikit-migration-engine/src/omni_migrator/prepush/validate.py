@@ -192,7 +192,7 @@ def _sqlite_sql(sql: str) -> str:
     return " ".join(parts)
 
 
-def validate(package_dir: Path) -> dict[str, Any]:
+def validate(package_dir: Path, *, verify_chat=None) -> dict[str, Any]:
     """Reopen a local package and return an honest offline-only verdict."""
     issues: list[dict[str, str]] = []
     security_failed = False
@@ -288,7 +288,8 @@ def validate(package_dir: Path) -> dict[str, Any]:
     except (ValueError, UnicodeError, RecursionError):
         issue("invalid_manifest", "manifest.json", "Manifest is missing, malformed, or contains duplicate keys.")
         return result()
-    if manifest.get("schema_version") != "sigma-prepush-package.v1":
+    chat_package = manifest.get("schema_version") == "sigma-prepush-package.v2"
+    if not chat_package and manifest.get("schema_version") != "sigma-prepush-package.v1":
         issue("manifest_version", "manifest.json", "Unsupported package schema version.")
     route = manifest.get("route")
     if not isinstance(route, str) or route not in ROUTES:
@@ -348,7 +349,14 @@ def validate(package_dir: Path) -> dict[str, Any]:
     if not isinstance(review, dict):
         review = {}
     actor = review.get("actor") if isinstance(review.get("actor"), dict) else {}
-    if (review.get("decision") != "accept" or type(actor.get("uid")) is not int
+    if chat_package:
+        # A copied v2 file or digest is never sufficient evidence. The embedding
+        # must re-verify the current host decision against the exact manifest.
+        if (review.get("decision") != "accept" or "actor" in review
+                or review.get("protocol") != "sigma-chat-review.v1"
+                or not callable(verify_chat) or verify_chat(_canonical_sha(manifest)) is not True):
+            issue("missing_review", "manifest.json", "Current authenticated host review required.")
+    elif (review.get("decision") != "accept" or type(actor.get("uid")) is not int
             or actor.get("uid", -1) < 0 or not isinstance(actor.get("name"), str)
             or not actor.get("name", "").strip()):
         issue("missing_review", "manifest.json", "An accepted OS-operator review binding is required.")

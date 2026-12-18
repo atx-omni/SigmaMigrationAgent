@@ -77,8 +77,19 @@ copying this skill alone does not install the Python software or its examples.
 
 ## Preserve the human checkpoint
 
-Present proposed files, source-to-target mappings, and blockers for review. The
-operator must personally enter `accept`, `reject`, or `request_changes` in their
+When OAA or DMA coordinates the migration, stay in the accelerator. Use its
+authenticated proposal control once. If the host reports `review_already_recorded`,
+summarize the saved choice. If pending or unsupported, retain the run and explain
+the missing control in chat. Never fall back to a command, a second approval,
+or a request for credentials. If the user requests a local package after
+acceptance, let the coordinator invoke `sigma_prepare_package` under its existing
+workflow gates. The host must verify the original user event and current
+permission to prepare. Relay a pending outcome in chat. A prepared package
+is private, offline evidence. Never invoke standalone review, build or export
+to finish an accelerator run.
+
+For standalone local preparation only, present proposed files, source-to-target
+mappings, and blockers for review. The operator must personally enter `accept`, `reject`, or `request_changes` in their
 interactive terminal. Do not type acceptance for them, pipe an answer, mock input,
 or turn a chat message into a fabricated terminal decision. If the current agent
 interface cannot hand that terminal to the human, provide the exact `review`
@@ -97,8 +108,8 @@ reported runtime closure plus interpreter/entrypoint. Read/query grants remain
 separate. Workbook-only acquisition may retain unresolved model dependencies;
 it does not waive semantic-build prerequisites. Optional contents Beta is current
 workbook evidence, not automatically equivalent to a tagged render or saved view.
-These commands do not accept proposals or invoke converters. The terminal review
-boundary above remains unchanged; an OAA chat decision is not Sigma acceptance.
+These commands do not accept proposals or invoke converters. Source access
+cannot grant review, package preparation or deployment permission.
 
 ## Preserve source evidence and unsupported behavior
 

@@ -72,8 +72,17 @@ same repository revision. The customer-package builder includes the same skill
 files and checksums; no nested skill ZIP is needed. The standalone terminal
 workflow remains available without an AI assistant.
 
-The agent must not answer the terminal approval prompt for you. It will pause
-and give you the `review` command when it cannot hand over an interactive terminal.
+Standalone local preparation uses the operator's terminal for review. The agent
+must never answer that prompt for you.
+
+**Using an accelerator in chat?** A qualified host can show the exact converter
+proposal and record your choice in chat. A second accelerator can recover the same
+decision. Ask for a private package when you're ready. The host separately
+checks permission, prepares it locally and verifies the saved files. Nothing is
+published. If the control or permission is missing, the step stays pending in
+chat. In a supported private form, choose **Accept proposal**, **Reject proposal**
+or **Request changes**. Closing the form leaves the decision open. See
+[host integration](docs/chat-review.md#review-in-a-signed-in-mcp-session) for setup and limits.
 
 ## Readiness boundaries
 

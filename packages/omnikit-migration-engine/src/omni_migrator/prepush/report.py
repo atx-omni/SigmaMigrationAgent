@@ -11,6 +11,15 @@ def _resume(state, validation, scope):
         return {"operation": "route", "reason": "Review was withdrawn; select the route and obtain fresh review."}
     if not state.get("route"):
         return {"operation": "route", "reason": "Choose one of the two migration routes; there is no default."}
+    if state.get("chat_intent") and not state.get("chat_review"):
+        return {"operation": "reconcile_host_review",
+                "reason": "Verify the outstanding decision with the review host before continuing."}
+    if state.get("chat_package"):
+        return {"operation": "verify_host_package",
+                "reason": "Reopen the local package through the authenticated host before handoff."}
+    if state.get("chat_review"):
+        return {"operation": "host_review_recorded",
+                "reason": "Resume with the review host. Local preparation requires separate permission."}
     review = state.get("review")
     decision = review.get("decision") if isinstance(review, dict) else review
     if decision != "accept":
